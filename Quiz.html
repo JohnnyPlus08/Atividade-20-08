@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quiz Sustentabilidade</title>
+  <style>
+    body{
+      margin:0;
+      font-family: Arial, sans-serif;
+      background-color: #c8facc; /* fundo verde claro */
+      color:#333;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      min-height:100vh;
+    }
+    .container{width:90%; max-width:700px; background:#fff; padding:20px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.15);}
+    h1{margin-top:0;}
+    .hidden{display:none;}
+    .choices{display:grid; gap:10px; margin-top:15px;}
+    .choice{padding:10px; border:1px solid #ccc; border-radius:8px; cursor:pointer; background:#f9f9f9;}
+    .choice:hover{background:#e0fce0;}
+    .correct{border-color:green;}
+    .wrong{border-color:red;}
+    table{width:100%; border-collapse:collapse; margin-top:15px;}
+    th,td{border:1px solid #ccc; padding:6px; text-align:left;}
+    th{background:#e0fce0;}
+    button{padding:10px 14px; margin-top:15px; border:none; border-radius:8px; cursor:pointer;}
+    .btn{background:green; color:white;}
+    .btn.secondary{background:#555;}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section id="welcome">
+      <h1>Quiz de Sustentabilidade 🌱</h1>
+      <p>Informe seu nome e apelido para começar.</p>
+      <input id="name" placeholder="Nome" style="width:100%; padding:8px; margin-bottom:8px;" />
+      <input id="nickname" placeholder="Apelido" style="width:100%; padding:8px; margin-bottom:8px;" />
+      <button id="startBtn" class="btn">Iniciar Quiz</button>
+    </section>
+
+    <section id="quiz" class="hidden">
+      <div id="stats">
+        <p>Pontuação: <span id="score">0</span></p>
+        <p>Questão <span id="qIndex">1</span>/<span id="qTotal">10</span></p>
+        <p>Tempo: <span id="timeLeft">20</span>s</p>
+      </div>
+      <div id="question"></div>
+      <div class="choices" id="choices"></div>
+      <button id="skipBtn" class="btn secondary">Pular</button>
+    </section>
+
+    <section id="result" class="hidden">
+      <h1>Resultado 🎉</h1>
+      <p>Parabéns <span id="playerNick"></span>, sua pontuação foi <span id="finalScore"></span>.</p>
+      <h3>Top 10</h3>
+      <table>
+        <thead><tr><th>#</th><th>Apelido</th><th>Pontos</th></tr></thead>
+        <tbody id="rankTable"></tbody>
+      </table>
+      <button id="againBtn" class="btn">Jogar Novamente</button>
+      <button id="homeBtn" class="btn secondary">Voltar ao Início</button>
+    </section>
+  </div>
+
+<script>
+(function(){
+  const QUESTIONS_PER_GAME = 10;
+  const TIME_PER_QUESTION = 20;
+  const STORAGE_KEY = 'ecoQuizRank';
+
+  let player = { name:'', nick:'' };
+  let questions = [];
+  let currentIndex = 0;
+  let score = 0;
+  let timer = null;
+  let timeLeft = TIME_PER_QUESTION;
+
+  const $ = s=>document.querySelector(s);
+
+  const questionBank = [
+    {q:"Qual destas é uma fonte de energia renovável?", a:"Energia solar", opts:["Carvão","Petróleo","Gás natural"]},
+    {q:"Qual item é reciclável?", a:"Latas de alumínio", opts:["Papel toalha usado","Espelho","Bituca de cigarro"]},
+    {q:"Qual ação ajuda a economizar água?", a:"Fechar a torneira ao escovar os dentes", opts:["Banho longo","Lavar carro com mangueira","Lavar calçada"]},
+    {q:"Qual gás contribui para o aquecimento global?", a:"Dióxido de carbono (CO₂)", opts:["Oxigênio","Nitrogênio","Hélio"]},
+    {q:"O que significam os 3Rs?", a:"Reduzir, Reutilizar e Reciclar", opts:["Reaproveitar, Reservar e Reflorestar","Reciclar, Replantar e Recolher","Repetir, Rever e Reusar"]},
+    {q:"Qual classe indica maior eficiência energética?", a:"Classe A", opts:["Classe B","Classe C","Classe E"]},
+    {q:"Qual resíduo é apropriado para compostagem?", a:"Cascas de frutas", opts:["Vidro","Metal","Óleo"]},
+    {q:"Qual opção reduz emissões no transporte?", a:"Caminhar, pedalar ou usar transporte público", opts:["Dirigir sozinho","Usar moto","Acelerar bruscamente"]},
+    {q:"Qual consequência do desmatamento?", a:"Perda de biodiversidade", opts:["Mais umidade","Aumento produtividade","Menos chuvas ácidas"]},
+    {q:"Como descartar lixo eletrônico?", a:"Levar a ponto de coleta especializada", opts:["Misturar no lixo","Queimar","Enterrar"]},
+  ];
+
+  function shuffle(arr){ return arr.sort(()=>Math.random()-.5); }
+
+  function pickQuestions(){
+    return shuffle([...questionBank]).slice(0,QUESTIONS_PER_GAME);
+  }
+
+  function show(screen){
+    ["welcome","quiz","result"].forEach(id=>$("#"+id).classList.add("hidden"));
+    $("#"+screen).classList.remove("hidden");
+  }
+
+  function startGame(){
+    score = 0; currentIndex=0; timeLeft = TIME_PER_QUESTION;
+    questions = pickQuestions();
+    $("#qTotal").textContent = questions.length;
+    $("#score").textContent = score;
+    show("quiz");
+    renderQuestion();
+    startTimer();
+  }
+
+  function renderQuestion(){
+    const q = questions[currentIndex];
+    $("#qIndex").textContent = currentIndex+1;
+    $("#question").textContent = q.q;
+    const choices = shuffle([q.a,...q.opts]);
+    $("#choices").innerHTML = '';
+    choices.forEach(c=>{
+      const b=document.createElement('button');
+      b.className='choice';
+      b.textContent=c;
+      b.onclick=()=>choose(c===q.a,b);
+      $("#choices").appendChild(b);
+    });
+  }
+
+  function choose(correct,btn){
+    stopTimer();
+    if(correct){ score+=100; btn.classList.add("correct"); }
+    else btn.classList.add("wrong");
+    $("#score").textContent=score;
+    setTimeout(()=>{
+      currentIndex++;
+      if(currentIndex>=questions.length) finishGame();
+      else{ renderQuestion(); startTimer(); }
+    },700);
+  }
+
+  function startTimer(){
+    stopTimer();
+    timeLeft=TIME_PER_QUESTION;
+    $("#timeLeft").textContent=timeLeft;
+    timer=setInterval(()=>{
+      timeLeft--; $("#timeLeft").textContent=timeLeft;
+      if(timeLeft<=0){ stopTimer(); currentIndex++; if(currentIndex>=questions.length) finishGame(); else{renderQuestion(); startTimer();} }
+    },1000);
+  }
+  function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
+
+  function finishGame(){
+    show("result");
+    $("#finalScore").textContent=score;
+    $("#playerNick").textContent=player.nick;
+    saveRank({nick:player.nick, score});
+    renderRank();
+  }
+
+  function loadRank(){ return JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"); }
+  function saveRank(entry){
+    const rank=loadRank();
+    rank.push(entry);
+    rank.sort((a,b)=>b.score-a.score);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rank.slice(0,10)));
+  }
+  function renderRank(){
+    const tbody=$("#rankTable");
+    tbody.innerHTML='';
+    loadRank().forEach((r,i)=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${i+1}</td><td>${r.nick}</td><td>${r.score}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  $("#startBtn").onclick=()=>{
+    const name=$("#name").value.trim();
+    const nick=$("#nickname").value.trim();
+    if(!name||!nick){alert("Digite nome e apelido");return;}
+    player={name, nick};
+    startGame();
+  };
+  $("#skipBtn").onclick=()=>{ stopTimer(); currentIndex++; if(currentIndex>=questions.length) finishGame(); else{renderQuestion(); startTimer();} };
+  $("#againBtn").onclick=()=> startGame();
+  $("#homeBtn").onclick=()=> {
+    show("welcome");
+    $("#name").value="";
+    $("#nickname").value="";
+  };
+})();
+</script>
+</body>
+</html>
